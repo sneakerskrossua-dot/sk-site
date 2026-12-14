@@ -1,0 +1,565 @@
+/* Sneakers Kross — кошик, оформлення замовлення й картка товару (v5, 14.12.2026)
+   v5: картка товару — блок «Напишіть менеджеру» (Telegram/Viber) і «Часті питання».
+   v3–v4: пошук відділення НП на ПК; вирівняно поле телефону.
+   Працює поверх Хорошопу: поля, Нова Пошта й оплата лишаються їхні, змінюється лише вигляд.
+   ПК: попап кошика + /checkout/.  Телефон: панель кошика + /checkout/ (мобільна версія).
+   Якщо щось не знайдено на сторінці — скрипт нічого не робить, сайт працює як раніше.
+   Відкат: прибрати рядок підключення в «Скрипти перед </body>». */
+(function () {
+  if (window.__skCheckout) return;
+  window.__skCheckout = 1;
+
+  var RU = /^ru/i.test(document.documentElement.lang) || /^\/ru\//.test(location.pathname);
+  var T = RU ? {
+    w: ['товар', 'товара', 'товаров'], size: 'Размер', eco: 'Ваша экономия', goods: 'Товары',
+    del: 'Доставка', delNp: 'по тарифу НП', delFree: 'Бесплатно', pre: 'Предоплата сейчас', total: 'Итого',
+    preNote: 'От 2 товаров — предоплата <b>{p} грн</b>, остальное при получении',
+    s1: 'Контакты', s2: 'Доставка Новой почтой', s3: 'Оплата', name: 'Фамилия и имя',
+    login: 'Уже покупали? <a>Войти</a>', show: 'Показать', submit: 'Подтвердить заказ',
+    cod: 'Оплата при получении', codTx: 'Осмотрите и примерите на почте. От 2 товаров — предоплата 100 грн за каждый. Комиссия НП: 20 грн + 2%.',
+    card: 'Полная оплата на карту', cardTx: 'Доставка бесплатная. Реквизиты пришлёт менеджер.', best: 'ВЫГОДНО',
+    ship: 'Отправим {d} · доставка 1–2 дня', today: 'сегодня', tmr: 'завтра',
+    days: ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'],
+    mon: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
+    t1: 'Примерка на почте', t2: 'Обмен 14 дней', t3: 'Гарантия качества',
+    whPh: 'Номер отделения или улица', whMore: 'Показаны первые 40 — уточните поиск', whNone: 'Ничего не найдено'
+  } : {
+    w: ['товар', 'товари', 'товарів'], size: 'Розмір', eco: 'Ваша економія', goods: 'Товари',
+    del: 'Доставка', delNp: 'за тарифом НП', delFree: 'Безкоштовно', pre: 'Передоплата зараз', total: 'Разом',
+    preNote: 'Від 2 товарів — передоплата <b>{p} грн</b>, решту при отриманні',
+    s1: 'Контакти', s2: 'Доставка Новою поштою', s3: 'Оплата', name: "Прізвище та ім'я",
+    login: 'Вже купували? <a>Увійти</a>', show: 'Показати', submit: 'Підтвердити замовлення',
+    cod: 'Оплата при отриманні', codTx: 'Оглянете й приміряєте на пошті. Від 2 товарів — передоплата 100 грн за кожен. Комісія НП: 20 грн + 2%.',
+    card: 'Повна оплата на картку', cardTx: 'Доставка безкоштовна. Реквізити надішле менеджер.', best: 'ВИГІДНО',
+    ship: 'Відправимо {d} · доставка 1–2 дні', today: 'сьогодні', tmr: 'завтра',
+    days: ['у неділю', 'у понеділок', 'у вівторок', 'у середу', 'у четвер', "у п'ятницю", 'у суботу'],
+    mon: ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'],
+    t1: 'Примірка на пошті', t2: 'Обмін 14 днів', t3: 'Гарантія якості',
+    whPh: 'Номер відділення або вулиця', whMore: 'Показано перші 40 — уточніть пошук', whNone: 'Нічого не знайдено'
+  };
+  var COD = '15', CARD = '12'; // значення оплати в Хорошопі
+  var TG = 'https://t.me/sneakers_kross_ua', VB = 'viber://chat?number=%2B380936936520'; // контакти менеджерів
+  var P = RU ? {
+    askT: 'Есть вопросы? Напишите менеджеру', askS: 'Подскажем размер и пришлём живые фото', art: 'Артикул',
+    copied: 'Артикул скопирован — вставьте его в чат', faqT: 'Частые вопросы', size: '/ru/kak-vybrat-razmer/927/',
+    faq: [
+      ['Можно примерить перед оплатой?', 'Да. При оплате при получении вы осматриваете и примеряете пару в отделении Новой Почты и только потом оплачиваете.'],
+      ['Нужна ли предоплата?', 'За 1 пару — нет, оплата при получении (комиссия Новой Почты 20 грн + 2%). От 2 пар — 100 грн за каждую, остальное при получении. При полной оплате на карту доставка бесплатная.'],
+      ['Сколько идёт доставка?', 'Новой Почтой 1–2 дня. Заказы в будни до 15:00 (в субботу до 12:00) отправляем в тот же день, в воскресенье отправок нет.'],
+      ['Как обменять или вернуть?', 'В течение 14 дней с момента получения — напишите менеджеру. Пересылку оплачивает покупатель, кроме брака или нашей ошибки — тогда за наш счёт. Гарантия 30 дней.'],
+      ['Как подобрать размер?', 'Посмотрите <a href="{size}">как выбрать размер</a> или напишите менеджеру — подскажем по длине стопы.']
+    ]
+  } : {
+    askT: 'Є питання? Напишіть менеджеру', askS: 'Підкажемо розмір і надішлемо живі фото', art: 'Артикул',
+    copied: 'Артикул скопійовано — вставте його в чат', faqT: 'Часті питання', size: '/kak-vybrat-razmer/927/',
+    faq: [
+      ['Чи можна приміряти перед оплатою?', 'Так. При оплаті при отриманні ви оглядаєте й приміряєте пару у відділенні Нової Пошти і лише потім оплачуєте.'],
+      ['Чи потрібна передоплата?', 'За 1 пару — ні, оплата при отриманні (комісія Нової Пошти 20 грн + 2%). Від 2 пар — 100 грн за кожну, решту при отриманні. При повній оплаті на картку доставка безкоштовна.'],
+      ['Скільки йде доставка?', 'Новою Поштою 1–2 дні. Замовлення в будні до 15:00 (у суботу до 12:00) відправляємо того ж дня, у неділю відправок немає.'],
+      ['Як обміняти або повернути?', 'Протягом 14 днів з моменту отримання — напишіть менеджеру. Пересилку оплачує покупець, крім браку або нашої помилки — тоді за наш рахунок. Гарантія 30 днів.'],
+      ['Як підібрати розмір?', 'Подивіться <a href="{size}">як обрати розмір</a> або напишіть менеджеру — підкажемо за довжиною стопи.']
+    ]
+  };
+
+  var CSS = [
+    /* --- спільне --- */
+    '.kx-chip{display:inline-block;font:600 12px/1 Inter,sans-serif;background:#F4F4F4;color:#0B0B0B;padding:5px 8px;margin-top:6px}',
+    '.kx-rows{display:flex;flex-direction:column;gap:8px;font:400 14px Inter,sans-serif;color:#0B0B0B}',
+    '.kx-row{display:flex;justify-content:space-between;gap:12px}',
+    '.kx-row.kx-red{color:#D6452B;font-weight:600}',
+    '.kx-row.kx-big{align-items:baseline;border-top:1px solid #EDEDED;padding-top:12px;margin-top:4px;font-weight:700;font-size:16px}',
+    '.kx-row.kx-big b{font:700 22px Unbounded,Inter,sans-serif}',
+    '.kx-note{font:400 13px/1.4 Inter,sans-serif;color:#444;background:#F4F4F4;padding:10px 12px;margin:10px 0}',
+    '.kx-note b{color:#0B0B0B}',
+    '.kx-trust{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}',
+    '.kx-trust div{background:#F4F4F4;padding:10px 6px;text-align:center;font:600 11.5px/1.25 Inter,sans-serif;color:#0B0B0B}',
+    '.kx-num{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:#0B0B0B;color:#fff;font:700 14px Inter,sans-serif;margin-right:10px;vertical-align:middle;flex:0 0 28px}',
+    '.kx-login{font:500 13px Inter,sans-serif;color:#555;margin-left:auto}',
+    '.kx-login a{color:#0B0B0B;text-decoration:underline;text-underline-offset:3px;cursor:pointer}',
+    '.kx-ship{font:400 13.5px Inter,sans-serif;color:#444;background:#F4F4F4;padding:11px 14px;margin:12px 0 0}',
+    '.kx-pay{display:grid;gap:10px;margin:4px 0 0}',
+    '.kx-pay button{display:flex;gap:12px;text-align:left;padding:16px;border:1px solid #D9D9D9;background:#fff;cursor:pointer;font-family:Inter,sans-serif;color:#0B0B0B;width:100%;border-radius:0}',
+    '.kx-pay button.kx-on{border:2px solid #0B0B0B;padding:15px}',
+    '.kx-pay i{flex:0 0 20px;width:20px;height:20px;border:2px solid #0B0B0B;border-radius:50%;box-sizing:border-box;position:relative;margin-top:1px}',
+    '.kx-pay .kx-on i:after{content:"";position:absolute;inset:3px;border-radius:50%;background:#0B0B0B}',
+    '.kx-pay strong{display:flex;align-items:center;gap:8px;font:700 15px Inter,sans-serif}',
+    '.kx-pay em{font:700 10.5px Inter,sans-serif;font-style:normal;color:#fff;background:#1F7A3A;padding:3px 6px}',
+    '.kx-pay span{display:block;font:400 13px/1.45 Inter,sans-serif;color:#555;margin-top:4px}',
+    '.kx-hide,.co-pre,.co-hint,.co-trust,.co-total,.co-sum,.co-login{display:none!important}',
+
+    /* --- ПК: оформлення --- */
+    '.kx-pc .checkout-header{display:none!important}',
+    '.kx-pc .checkout-body{border:0!important;background:transparent!important;padding:0!important}',
+    '.kx-pc .checkout-step{background:#fff;border:1px solid #EDEDED!important;padding:28px!important;margin:0 0 12px!important}',
+    '.kx-pc .checkout-step.__disabled:after{opacity:.45!important}',
+    '.kx-pc .checkout-step-h{display:flex!important;align-items:center;font:700 19px Inter,sans-serif!important;color:#0B0B0B!important;margin:0 0 18px!important}',
+    '.kx-pc .checkout-step dl.form>dt,.kx-pc .checkout-step .j-delivery-method>dt{float:none!important;width:auto!important;margin:0 0 6px!important;padding:0!important;font:600 13px Inter,sans-serif;color:#0B0B0B}',
+    '.kx-pc .checkout-step dl.form>dd,.kx-pc .checkout-step .j-delivery-method>dd{margin:0 0 16px!important;width:100%!important;max-width:none!important;float:none!important}',
+    '.kx-pc .checkout-step dl.form>dt .checkout-step-h{margin:0 0 6px!important}',
+    '.kx-pc .checkout-step .field,.kx-pc .checkout-step .selectboxit,.kx-pc .checkout-step .selectboxit-container{width:100%!important;box-sizing:border-box}',
+    '.kx-pc .checkout-step .iti{display:block!important;width:100%!important;height:48px}',
+    '.kx-pc .checkout-step .iti__selected-dial-code{font-size:15px!important;line-height:normal!important}',
+    '.kx-pc .checkout-step .iti input.field{padding-top:0!important;padding-bottom:0!important}',
+    '.kx-pc .checkout-step .field,.kx-pc .checkout-step .selectboxit{height:48px!important;border:1px solid #D9D9D9!important;border-radius:0!important;font-size:15px!important}',
+    '.kx-pc .checkout-step .field:focus{border-color:#0B0B0B!important}',
+    '.kx-wh{position:relative}',
+    '.kx-wh-in{width:100%;height:48px;box-sizing:border-box;border:1px solid #D9D9D9;border-radius:0;padding:0 40px 0 14px;font:400 15px Inter,sans-serif;color:#0B0B0B;background:#fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2716%27 height=%2716%27 fill=%27none%27 stroke=%27%23777%27 stroke-width=%272%27%3E%3Ccircle cx=%277%27 cy=%277%27 r=%275%27/%3E%3Cpath d=%27M11 11l4 4%27/%3E%3C/svg%3E") no-repeat right 14px center;outline:0}',
+    '.kx-wh-in:focus{border-color:#0B0B0B}',
+    '.kx-wh-in.kx-err{border-color:#D6452B}',
+    '.kx-wh-list{display:none;position:absolute;left:0;right:0;top:100%;z-index:30;max-height:320px;overflow:auto;background:#fff;border:1px solid #0B0B0B;border-top:0;box-shadow:0 8px 24px rgba(0,0,0,.08)}',
+    '.kx-wh-i{padding:10px 14px;font:400 14px/1.35 Inter,sans-serif;color:#0B0B0B;cursor:pointer;border-bottom:1px solid #F0F0F0}',
+    '.kx-wh-i:hover,.kx-wh-i.kx-act{background:#F4F4F4}',
+    '.kx-wh-more{padding:10px 14px;font:400 12.5px Inter,sans-serif;color:#777}',
+    '.kx-pc .j-submit:after{display:none!important}',
+    '.kx-pc .j-submit .btn-content{opacity:1!important}',
+    '.kx-pc .checkout-footer{background:#fff;border:1px solid #EDEDED;padding:24px 28px!important;margin:0!important}',
+    '.kx-pc .j-submit,.kx-pc .j-submit.__disabled{background:#0B0B0B!important;border-color:#0B0B0B!important;color:#fff!important;height:56px;min-width:280px;border-radius:0!important}',
+    '.kx-pc .j-submit.__disabled{opacity:.85}',
+    '.kx-pc .j-submit .btn-content{color:#fff!important;font:600 16px Inter,sans-serif!important}',
+    '.kx-pc .checkout-aside{position:sticky;top:20px}',
+    '.kx-pc .kx-aside{padding:16px 20px 20px}',
+    '.kx-pc .order-summary{display:none!important}',
+
+    /* --- телефон: оформлення --- */
+    '.kx-m{background:#F4F4F4}',
+    '.kx-m .kx-bar{display:flex;justify-content:space-between;align-items:center;background:#fff;padding:14px 16px;margin:0 0 4px;font:400 14px Inter,sans-serif}',
+    '.kx-m .kx-bar a{font:500 13px Inter,sans-serif;color:#555;text-decoration:underline;cursor:pointer}',
+    '.kx-m #checkout-container .form__section{background:#fff;padding:20px 16px!important;margin:0 0 10px!important}',
+    '.kx-m .form__head .heading{display:flex!important;align-items:center;font:700 17px Inter,sans-serif!important;color:#0B0B0B!important}',
+    '.kx-m .form__head{display:flex!important;align-items:center;flex-wrap:wrap;gap:6px}',
+    '.kx-m .form__section.is-disabled{opacity:.6}',
+    '.kx-m{padding-bottom:84px}',
+    '.kx-m .kx-sticky{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;margin:0!important;padding:10px 16px calc(12px + env(safe-area-inset-bottom))!important;box-shadow:0 -1px 0 #E5E5E5}',
+    '.kx-m #checkout-container .j-submit{background:#0B0B0B!important;border-color:#0B0B0B!important;color:#fff!important;height:56px;border-radius:0!important;display:flex!important;justify-content:space-between!important;align-items:center;gap:10px;padding:0 18px!important;font:600 15px Inter,sans-serif!important;white-space:nowrap;opacity:1!important}',
+    '.kx-m #checkout-container .j-submit[disabled]{opacity:.55!important}',
+    '.kx-m .order-details__total{display:none!important}',
+
+    /* --- картка товару: менеджер + FAQ --- */
+    '.kx-ask{margin:14px 0 0;padding:16px;background:#F4F4F4}',
+    '.kx-ask-t{font:700 15px Inter,sans-serif;color:#0B0B0B}',
+    '.kx-ask-s{font:400 13px/1.4 Inter,sans-serif;color:#555;margin:3px 0 12px}',
+    '.kx-ask-b{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+    '.kx-ask-b a{display:flex;align-items:center;justify-content:center;gap:8px;height:46px;background:#fff;border:1px solid #0B0B0B;color:#0B0B0B!important;text-decoration:none!important;font:600 14px Inter,sans-serif}',
+    '.kx-ask-b a:hover{background:#0B0B0B;color:#fff!important}',
+    '.kx-ask-b svg{width:18px;height:18px;flex:0 0 18px}',
+    '.kx-ask-n{font:400 12.5px Inter,sans-serif;color:#555;margin-top:10px}',
+    '.kx-ask-n b{color:#0B0B0B;font-weight:600}',
+    '.kx-ask-ok{color:#1F7A3A!important}',
+    '.kx-faq{margin:24px 0 8px}',
+    '.kx-faq-h{font:700 20px Unbounded,Inter,sans-serif;color:#0B0B0B;margin:0 0 12px}',
+    '.kx-faq details{border-top:1px solid #E5E5E5}',
+    '.kx-faq details:last-child{border-bottom:1px solid #E5E5E5}',
+    '.kx-faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 0;font:600 15px/1.35 Inter,sans-serif;color:#0B0B0B}',
+    '.kx-faq summary::-webkit-details-marker{display:none}',
+    '.kx-faq summary:after{content:"+";font:400 22px/1 Inter,sans-serif;flex:0 0 auto}',
+    '.kx-faq details[open] summary:after{content:"−"}',
+    '.kx-faq details p{margin:0 0 15px;font:400 14px/1.55 Inter,sans-serif;color:#444}',
+    '.kx-faq details a{color:#0B0B0B;text-decoration:underline}',
+    '.kx-m-faq{padding:0 16px}',
+
+    /* --- ПК: попап кошика --- */
+    '.kx-cart .cart-image img{width:110px!important;height:110px!important;object-fit:contain;background:#F4F4F4}',
+    '.kx-cart .cart-title a{font:600 15px/1.3 Inter,sans-serif;color:#0B0B0B}',
+    '.kx-cart .cart-btnOrder .btn,.kx-cart .cart-btnOrder a,.kx-cart .cart-btnOrder button{background:#0B0B0B!important;border-color:#0B0B0B!important;color:#fff!important;border-radius:0!important}',
+    '.kx-cart .kx-eco{text-align:right;font:600 14px Inter,sans-serif;color:#D6452B;margin:0 0 6px}',
+    '.kx-cart .pp-pre{margin:0 0 12px!important}',
+
+    /* --- телефон: панель кошика --- */
+    '.kx-mcart .cart__item{background:#F4F4F4;padding:12px;margin:0 0 10px}',
+    '.kx-mcart .cart-item__img{width:96px!important;height:96px!important;object-fit:contain}',
+    '.kx-mcart .cart-item__image{flex:0 0 96px;width:96px}',
+    '.kx-mcart .cart-item__link{font:600 14px/1.3 Inter,sans-serif;color:#0B0B0B}',
+    '.kx-mcart .kx-chip{background:#fff}',
+    '.kx-mcart .kx-rows{margin:6px 0 8px}',
+    '.kx-mcart .cart__summary{display:none!important}',
+    '.kx-mcart .cart__order{position:sticky;bottom:0;z-index:5;background:#fff;padding:10px 0;margin:0}',
+    '.kx-mcart .cart__order .btn{background:#0B0B0B!important;color:#fff!important;border-radius:0!important;height:54px;display:flex!important;justify-content:space-between!important;align-items:center;gap:12px;padding:0 20px!important;font:600 16px Inter,sans-serif!important}'
+  ].join('\n');
+
+  /* ---------- допоміжне ---------- */
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
+  function num(t) { return parseInt(String(t || '').replace(/[^\d]/g, ''), 10) || 0; }
+  function money(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' грн'; }
+  function plural(n) { var a = n % 10, b = n % 100; return T.w[a == 1 && b != 11 ? 0 : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? 1 : 2]; }
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function setHTML(e, h) { if (e && e.innerHTML !== h) e.innerHTML = h; }
+  function visible(e) { return !!(e && e.offsetParent); }
+
+  function css() {
+    if ($('#kx-css')) return;
+    var s = el('style'); s.id = 'kx-css'; s.textContent = CSS; document.head.appendChild(s);
+  }
+
+  // Товари в контейнері: кількість, ціна, стара ціна
+  function goods(root) {
+    var q = 0, sum = 0, old = 0;
+    $$('.j-cart-product', root).forEach(function (p) {
+      var qi = $('.j-quantity-p', p), n = qi ? (parseInt(qi.value, 10) || 1) : 1;
+      var pr = num(($('.j-cart-product-price', p) || {}).textContent);
+      var op = num(($('.j-cart-product-price-old', p) || {}).textContent) || pr;
+      q += n; sum += pr * n; old += op * n;
+    });
+    return { q: q, sum: sum, old: old, eco: old - sum };
+  }
+
+  // Розмір із назви «…, 36» → окрема плашка
+  function sizeChips(links) {
+    links.forEach(function (a) {
+      if (a.getAttribute('data-kx')) return;
+      var m = a.textContent.trim().match(/^(.*),\s*([\d.,\/]+(?:\s*(?:EU|US|UK))?)$/);
+      if (!m) return;
+      a.setAttribute('data-kx', 1);
+      a.textContent = m[1];
+      a.parentElement.appendChild(el('div', 'kx-chip', T.size + ' ' + m[2]));
+    });
+  }
+
+  // Дата відправки (як у блоці на картці товару): Пн–Пт до 15:00, Сб до 12:00
+  function shipText() {
+    var k = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Kiev' }));
+    var d = k.getDay(), h = k.getHours(), add;
+    if (d >= 1 && d <= 5) add = h < 15 ? 0 : 1;
+    else if (d == 6) add = h < 12 ? 0 : 2;
+    else add = 1;
+    var s = new Date(k); s.setDate(k.getDate() + add);
+    var w = add == 0 ? T.today : add == 1 && s.getDay() != 1 ? T.tmr : T.days[s.getDay()];
+    return T.ship.replace('{d}', w + ', ' + s.getDate() + ' ' + T.mon[s.getMonth()]);
+  }
+
+  function trust() { return el('div', 'kx-trust', '<div>' + T.t1 + '</div><div>' + T.t2 + '</div><div>' + T.t3 + '</div>'); }
+
+  function summaryHTML(g, payCard) {
+    var h = '<div class="kx-row"><span>' + T.goods + ' (' + g.q + ')</span><span>' + money(g.old) + '</span></div>';
+    if (g.eco > 0) h += '<div class="kx-row kx-red"><span>' + T.eco + '</span><span>−' + money(g.eco) + '</span></div>';
+    h += '<div class="kx-row"><span>' + T.del + '</span><span>' + (payCard ? T.delFree : T.delNp) + '</span></div>';
+    if (!payCard && g.q >= 2) h += '<div class="kx-row"><span>' + T.pre + '</span><b>' + money(g.q * 100) + '</b></div>';
+    return h;
+  }
+
+  /* ---------- картки оплати ---------- */
+  function payCards(sel, after, isPc) {
+    var box = after.parentElement.querySelector('.kx-pay');
+    if (!box) {
+      box = el('div', 'kx-pay',
+        '<button type="button" data-v="' + COD + '"><i></i><div><strong>' + T.cod + '</strong><span>' + T.codTx + '</span></div></button>' +
+        '<button type="button" data-v="' + CARD + '"><i></i><div><strong>' + T.card + ' <em>' + T.best + '</em></strong><span>' + T.cardTx + '</span></div></button>');
+      after.after(box);
+      box.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-v]'); if (!b || sel.value == b.getAttribute('data-v')) return;
+        var v = b.getAttribute('data-v'), jq = window.jQuery;
+        try {
+          var sb = jq && jq(sel).data('selectBox-selectBoxIt');
+          if (sb) sb.selectOption(v);
+          else if (jq) { jq(sel).val(v).trigger('change'); var tx = $('.select__text', sel.parentElement); if (tx) tx.textContent = sel.options[sel.selectedIndex].text.trim(); }
+          else { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+        } catch (err) { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+        run();
+      });
+    }
+    // показуємо лише ті варіанти, які є у Хорошопі
+    var vals = $$('option', sel).map(function (o) { return o.value; });
+    $$('button', box).forEach(function (b) {
+      var v = b.getAttribute('data-v');
+      b.style.display = vals.indexOf(v) < 0 ? 'none' : '';
+      b.classList.toggle('kx-on', sel.value == v);
+    });
+    return box;
+  }
+
+  /* ---------- ПК: пошук відділення замість величезного списку ----------
+     Хорошоп для великих міст (Київ ~8000 відділень і поштоматів) малює список з усіма рядками,
+     і на ПК сторінка підвисає. Ховаємо його список і показуємо поле пошуку: лише до 40 збігів.
+     Вибір передаємо в їхній же список (selectBoxIt.selectOption), тож збереження — як і раніше. */
+  function whSearch(dm) {
+    var sel = $('select.j-constructed-input', dm) || $('select', dm); if (!sel) return;
+    var jq = window.jQuery, sb = jq && jq(sel).data('selectBox-selectBoxIt'); if (!sb) return;
+    var cont = document.getElementById(sel.id + 'SelectBoxItContainer') || sel.nextElementSibling;
+    var w = $('.kx-wh', dm);
+    if (!w) {
+      w = el('div', 'kx-wh',
+        '<input type="text" autocomplete="off" class="kx-wh-in" placeholder="' + T.whPh + '">' +
+        '<div class="kx-wh-list" role="listbox"></div>');
+      (cont || sel).after(w);
+      var inp = $('.kx-wh-in', w), list = $('.kx-wh-list', w), act = -1;
+      var show = function () {
+        var s = w._sel; if (!s) return;
+        if (w._sig !== s.options.length + '|' + (s.options[1] || {}).value) {
+          w._sig = s.options.length + '|' + (s.options[1] || {}).value;
+          w._idx = [].map.call(s.options, function (o) { return { v: o.value, t: o.text.trim(), l: o.text.trim().toLowerCase() }; }).filter(function (o) { return o.v; });
+        }
+        var q = inp.value.trim().toLowerCase(), cur = s.options[s.selectedIndex];
+        if (cur && cur.value && q == cur.text.trim().toLowerCase()) q = '';
+        var res;
+        if (!q) res = w._idx.slice(0, 40);
+        else {
+          // Порядок: 1) відділення/пункт з цим номером, 2) поштомат з цим номером, 3) інші збіги
+          var words = q.split(/\s+/), isNum = /^\d+$/.test(q),
+            own = isNum ? new RegExp('^[^:№]*№\\s?' + q + '(?!\\d)[^:]*(:|$)') : null,
+            t1 = [], t2 = [], rest = [];
+          for (var i = 0; i < w._idx.length && t1.length < 40; i++) {
+            var o = w._idx[i], ok = true;
+            for (var k = 0; k < words.length; k++) if (o.l.indexOf(words[k]) < 0) { ok = false; break; }
+            if (!ok) continue;
+            if (own && own.test(o.t)) (/^поштомат/i.test(o.t) ? t2 : t1).push(o);
+            else if (rest.length < 40) rest.push(o);
+          }
+          res = t1.concat(t2, rest).slice(0, 40);
+        }
+        act = -1;
+        list.innerHTML = res.length ? res.map(function (o) {
+          return '<div class="kx-wh-i" role="option" data-v="' + o.v + '">' + o.t.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>';
+        }).join('') + (res.length == 40 ? '<div class="kx-wh-more">' + T.whMore + '</div>' : '') : '<div class="kx-wh-more">' + T.whNone + '</div>';
+        list.style.display = 'block';
+      };
+      var pick = function (v) {
+        var s = w._sel, b = window.jQuery && window.jQuery(s).data('selectBox-selectBoxIt');
+        try { if (b) b.selectOption(v); else { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); } } catch (e) {}
+        list.style.display = 'none';
+        var o = s.options[s.selectedIndex]; inp.value = o && o.value ? o.text.trim() : '';
+        inp.blur();
+      };
+      inp.addEventListener('focus', function () { inp.select(); show(); });
+      inp.addEventListener('input', show);
+      inp.addEventListener('keydown', function (e) {
+        var items = $$('.kx-wh-i', list);
+        if (e.key == 'ArrowDown' || e.key == 'ArrowUp') {
+          e.preventDefault(); if (!items.length) return;
+          act = (act + (e.key == 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          items.forEach(function (x, i) { x.classList.toggle('kx-act', i == act); });
+          items[act].scrollIntoView({ block: 'nearest' });
+        } else if (e.key == 'Enter') {
+          e.preventDefault(); var it = items[act >= 0 ? act : 0]; if (it) pick(it.getAttribute('data-v'));
+        } else if (e.key == 'Escape') { list.style.display = 'none'; inp.blur(); }
+      });
+      list.addEventListener('mousedown', function (e) {
+        var it = e.target.closest('.kx-wh-i'); if (!it) return; e.preventDefault(); pick(it.getAttribute('data-v'));
+      });
+      inp.addEventListener('blur', function () {
+        setTimeout(function () {
+          list.style.display = 'none';
+          var o = w._sel && w._sel.options[w._sel.selectedIndex];
+          inp.value = o && o.value ? o.text.trim() : '';
+        }, 150);
+      });
+    }
+    w._sel = sel;
+    if (cont && !cont.classList.contains('kx-hide')) cont.classList.add('kx-hide');
+    var i2 = $('.kx-wh-in', w);
+    if (document.activeElement !== i2) {
+      var o2 = sel.options[sel.selectedIndex], v2 = o2 && o2.value ? o2.text.trim() : '';
+      if (i2.value !== v2) i2.value = v2;
+    }
+    i2.classList.toggle('kx-err', !!(cont && /error|invalid/i.test(cont.className + ' ' + (cont.closest('dd') || {}).className)));
+  }
+
+  /* ---------- ПК: оформлення ---------- */
+  function pcCheckout() {
+    var form = $('.checkout-body #checkout-container'); if (!form) return;
+    var root = form.closest('.checkout'); if (!root) return;
+    root.classList.add('kx-pc');
+    var steps = $$('.checkout-step', form);
+    var titles = [T.s1, T.s2, T.s3];
+    steps.slice(0, 3).forEach(function (s, i) {
+      var h = $('.checkout-step-h', s); if (!h || h.getAttribute('data-kx')) return;
+      h.setAttribute('data-kx', 1);
+      h.innerHTML = '<span class="kx-num">' + (i + 1) + '</span>' + titles[i];
+      if (i == 0) {
+        var tab = $$('.checkout-tabs-i')[1];
+        if (tab) { var l = el('span', 'kx-login', T.login); $('a', l).addEventListener('click', function () { tab.click(); }); h.appendChild(l); }
+      }
+    });
+    $$('.form-head label', steps[0] || form).forEach(function (l) { if (/^ПІБ$|^ФИО$/.test(l.textContent.trim())) l.textContent = T.name; });
+
+    var dm = $('.j-delivery-method', form);
+    if (dm) { var sh = dm.parentElement.querySelector('.kx-ship'); if (!sh) { sh = el('div', 'kx-ship'); dm.after(sh); } setHTML(sh, shipText()); }
+    if (dm) whSearch(dm);
+
+    var sel = $('#checkout-payment-type', form) || $('select[name="Payment[payment_type]"]', form);
+    var card = false;
+    if (sel) {
+      var c = $('#checkout-payment-typeSelectBoxItContainer', form);
+      if (c) { c.classList.add('kx-hide'); payCards(sel, c, true); }
+      var txt = $('.form-item-txt', sel.closest('dd') || form); if (txt) txt.classList.add('kx-hide');
+      card = sel.value == CARD;
+    }
+
+    var sb = $('.j-submit .btn-content', form); if (sb && sb.textContent.trim() != T.submit) sb.textContent = T.submit;
+    var row = $('.checkout-footer__row', form);
+    if (row && !$('.kx-trust', form)) row.after(trust());
+
+    var order = $('.checkout-aside #cart.order') || $('#cart.order');
+    if (order) {
+      var g = goods(order);
+      var tot = $('.j-total-sum', order);
+      var a = $('.kx-aside', order);
+      if (!a) { a = el('div', 'kx-aside'); (order.querySelector('.order-summary') || order.lastElementChild).after(a); }
+      setHTML(a, '<div class="kx-rows">' + summaryHTML(g, card) +
+        '<div class="kx-row kx-big"><span>' + T.total + '</span><b>' + (tot ? tot.textContent.trim() : money(g.sum)) + '</b></div></div>');
+      $$('.j-delivery-commission', order).forEach(function (x) { x.classList.add('kx-hide'); });
+    }
+  }
+
+  /* ---------- телефон: оформлення ---------- */
+  function mCheckout() {
+    var page = $('.page--checkout'); if (!page) return;
+    var form = $('#checkout-container', page); if (!form) return;
+    page.classList.add('kx-m');
+    var order = $('#cart.order-details', page);
+    var g = order ? goods(order) : { q: 0, sum: 0, old: 0, eco: 0 };
+    var totEl = order && $('.j-total-sum', order), tot = totEl ? totEl.textContent.trim() : money(g.sum);
+
+    // верхній рядок «2 товари · 6 880 грн  Показати»
+    var anchor = $('.auth', page) || form;
+    var bar = $('.kx-bar', page);
+    if (!bar) { bar = el('div', 'kx-bar'); anchor.before(bar); bar.addEventListener('click', function (e) { if (e.target.tagName == 'A' && order) order.scrollIntoView({ behavior: 'smooth' }); }); }
+    setHTML(bar, '<span>' + g.q + ' ' + plural(g.q) + ' · <b>' + tot + '</b></span><a>' + T.show + ' ▾</a>');
+
+    // вхід для тих, хто вже купував
+    var lg = $$('.auth a.btn, .auth button.btn', page).filter(function (x) { return /Вхід|Вход/.test(x.textContent); })[0];
+    if (lg) lg.classList.add('kx-hide');
+
+    var secs = $$('.form__section.j-component', form), titles = [T.s1, T.s2, T.s3];
+    secs.slice(0, 3).forEach(function (s, i) {
+      var h = $('.form__head .heading', s); if (!h || h.getAttribute('data-kx')) return;
+      h.setAttribute('data-kx', 1);
+      h.innerHTML = '<span class="kx-num">' + (i + 1) + '</span>' + titles[i];
+      if (i == 0 && lg) { var l = el('span', 'kx-login', T.login); $('a', l).addEventListener('click', function () { lg.click(); }); h.parentElement.appendChild(l); }
+    });
+    $$('.form-item__title label, .form-item__title', secs[0] || form).forEach(function (l) { if (l.children.length == 0 && /^ПІБ$|^ФИО$/.test(l.textContent.trim())) l.textContent = T.name; });
+
+    var dm = $('.j-delivery-method', form);
+    if (dm) { var sh = dm.parentElement.querySelector('.kx-ship'); if (!sh) { sh = el('div', 'kx-ship'); dm.after(sh); } setHTML(sh, shipText()); }
+
+    var sel = $('select[name="Payment[payment_type]"]', form), card = false;
+    if (sel) {
+      var ps = sel.closest('.j-payment-select') || sel.parentElement;
+      ps.classList.add('kx-hide'); payCards(sel, ps, false);
+      var txt = $('.form-item__text', ps.parentElement); if (txt) txt.classList.add('kx-hide');
+      card = sel.value == CARD;
+    }
+
+    // підсумок перед кнопкою + липка кнопка
+    var btn = $('.j-submit', form), bi = btn && btn.closest('.form-item');
+    if (bi) {
+      var s = $('.kx-msum', form);
+      if (!s) { s = el('div', 'kx-rows kx-msum'); bi.before(s); }
+      setHTML(s, summaryHTML(g, card) + '<div class="kx-row kx-big"><span>' + T.total + '</span><b>' + tot + '</b></div>');
+      bi.classList.add('kx-sticky');
+      var bh = '<span>' + T.submit + '</span><span>' + tot + '</span>';
+      setHTML(btn, bh);
+      if (!$('.kx-trust', form)) bi.after(trust());
+    }
+    if (order) $$('.j-delivery-commission', order).forEach(function (x) { x.classList.add('kx-hide'); });
+  }
+
+  /* ---------- ПК: попап кошика ---------- */
+  function pcCart() {
+    var p = $('#cart.popup.__cart'); if (!p || !visible($('.cart-items', p))) return;
+    p.classList.add('kx-cart');
+    sizeChips($$('.cart-title a', p));
+    var g = goods(p), foot = $('.cart-footer', p); if (!foot) return;
+    var e = $('.kx-eco', foot);
+    if (g.eco > 0) {
+      if (!e) { e = el('div', 'kx-eco'); var sm = $('.cart-summary', foot); if (sm) sm.after(e); else foot.prepend(e); }
+      setHTML(e, T.eco + ': −' + money(g.eco));
+    }
+    else if (e) e.remove();
+    var pre = $('.pp-pre', p), btns = $('.cart-buttons', foot);
+    if (pre && btns && pre.nextElementSibling !== btns) btns.before(pre);
+  }
+
+  /* ---------- телефон: панель кошика ---------- */
+  function mCart() {
+    var c = $('.cart__block #cart.cart__container'); if (!c) return;
+    var block = c.closest('.cart__block'); block.classList.add('kx-mcart');
+    sizeChips($$('.cart-item__link', c));
+    var g = goods(c), ord = $('.cart__order', c); if (!ord) return;
+    var tot = ($('.j-total-sum', c) || {}).textContent;
+    var r = $('.kx-rows', c);
+    if (!r) { r = el('div', 'kx-rows'); var box = $('.cart__box', c); if (box) box.after(r); else ord.before(r); }
+    setHTML(r, summaryHTML(g, false).replace(/<div class="kx-row"><span>[^<]*<\/span><b>.*?<\/b><\/div>$/, ''));
+    var pre = $('.pp-pre', c); if (pre && pre.nextElementSibling !== ord) ord.before(pre);
+    var a = $('a.btn', ord), ah = '<span>' + (RU ? 'Оформить заказ' : 'Оформити замовлення') + '</span><span>' + (tot || '').trim() + '</span>';
+    if (a) setHTML(a, ah);
+  }
+
+  /* ---------- картка товару: «Напишіть менеджеру» + часті питання ---------- */
+  var IC_TG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-.9.4-.9 1.6.1 1.9l4.6 1.4 1.8 5.6c.3.8 1.3 1 1.9.4l2.6-2.5 4.9 3.6c.7.5 1.7.1 1.9-.7l3-14.6c.2-1-.8-1.8-1.7-1.4z"/><path d="m7.6 14 10-6.6-7.5 8.2"/></svg>';
+  var IC_VB = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c5.2 0 8.5 2.6 8.5 8.2 0 5.5-3.3 8.1-8.5 8.1-.8 0-1.6-.1-2.3-.2L6 21v-3.4c-1.9-1.4-2.5-3.7-2.5-6.9C3.5 5.1 6.8 2.5 12 2.5z"/><path d="M9.2 7.6c.4-.3.9-.2 1.1.2l.7 1.3c.2.4.1.8-.2 1.1l-.4.3c.4 1 1.2 1.8 2.2 2.3l.4-.4c.3-.3.7-.4 1.1-.2l1.3.7c.4.2.5.8.2 1.1-.6.8-1.6 1-2.5.6-2-.9-3.6-2.5-4.4-4.5-.3-.9-.1-1.9.5-2.5z"/></svg>';
+
+  function article(root) {
+    var m = (root.innerText || '').match(/Артикул:?\s*([A-Za-z0-9][\w\-.\/]*)/);
+    return m ? m[1] : '';
+  }
+  function copyText(t, cb) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(cb, function () {}); return; } } catch (e) {}
+    try { var a = el('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); cb(); } catch (e) {}
+  }
+  function askBlock(art, name) {
+    var b = el('div', 'kx-ask',
+      '<div class="kx-ask-t">' + P.askT + '</div><div class="kx-ask-s">' + P.askS + '</div>' +
+      '<div class="kx-ask-b"><a href="' + TG + '" target="_blank" rel="noopener">' + IC_TG + 'Telegram</a>' +
+      '<a href="' + VB + '">' + IC_VB + 'Viber</a></div>' +
+      (art ? '<div class="kx-ask-n">' + P.art + ': <b>' + art + '</b></div>' : ''));
+    b.addEventListener('click', function (e) {
+      if (!e.target.closest('.kx-ask-b a') || !art) return;
+      var n = $('.kx-ask-n', b);
+      copyText((name ? name + ', ' : '') + P.art.toLowerCase() + ' ' + art + ' — ' + location.href.split('?')[0], function () {
+        if (n) { n.textContent = P.copied; n.classList.add('kx-ask-ok'); }
+      });
+    });
+    return b;
+  }
+  function faqBlock(cls) {
+    var h = '<div class="kx-faq-h">' + P.faqT + '</div>' + P.faq.map(function (q) {
+      return '<details><summary>' + q[0] + '</summary><p>' + q[1].replace('{size}', P.size) + '</p></details>';
+    }).join('');
+    return el('div', 'kx-faq' + (cls ? ' ' + cls : ''), h);
+  }
+
+  function pcProduct() {
+    var order = $('.product__section--order'); if (!order || $('.kx-ask', order)) { faqPc(); return; }
+    var head = $('.product__section--header') || document;
+    var name = (($('h1', head) || {}).textContent || '').trim();
+    var after = $('.pp-trust', order) || order.lastElementChild;
+    after.after(askBlock(article(head), name));
+    faqPc();
+  }
+  function faqPc() {
+    if ($('.kx-faq')) return;
+    var tabs = $('.product__group--tabs'); if (!tabs) return;
+    tabs.after(faqBlock(''));
+  }
+  function mProduct() {
+    var body = $('.product-card--main .product-card__body'); if (!body) return;
+    if (!$('.kx-ask', body)) {
+      var head = $('.product__block--header') || document;
+      var name = (($('h1, .heading--xl', head) || {}).textContent || '').trim();
+      var after = $('.pp-trust', body) || body.lastElementChild;
+      after.after(askBlock(article(head), name));
+    }
+    if (!$('.kx-faq')) {
+      var see = $$('.product__block').filter(function (b) { return /Дивіться також|Смотрите также|Переглянуті|Просмотренные/.test((($('.heading', b) || {}).textContent || '')); })[0];
+      var f = faqBlock('kx-m-faq');
+      if (see) see.before(f); else { var pc = $('.product-card--main'); if (pc) pc.parentElement.appendChild(f); }
+    }
+  }
+
+  /* ---------- запуск ---------- */
+  var busy = false;
+  function run() {
+    if (busy) return; busy = true;
+    try { css(); } catch (e) {}
+    [pcCheckout, mCheckout, pcCart, mCart, pcProduct, mProduct].forEach(function (f) { try { f(); } catch (e) { if (window.console) console.warn('[sk-checkout]', f.name, e); } });
+    setTimeout(function () { busy = false; }, 0);
+  }
+  var tm;
+  function start() {
+    run();
+    new MutationObserver(function () { if (busy) return; clearTimeout(tm); tm = setTimeout(run, 120); })
+      .observe(document.body, { childList: true, subtree: true, characterData: true });
+    document.addEventListener('change', function (e) { if (e.target && e.target.name == 'Payment[payment_type]') setTimeout(run, 50); });
+  }
+  if (document.readyState == 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
