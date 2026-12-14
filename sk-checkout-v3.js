@@ -1,4 +1,4 @@
-/* Sneakers Kross — новий вигляд кошика й оформлення замовлення (v3, 14.12.2026 — вирівняно +380 і номер у полі телефону на ПК)
+/* Sneakers Kross — новий вигляд кошика й оформлення замовлення (v3, 14.12.2026 — пошук відділення НП на ПК; вирівняно поле телефону)
    Працює поверх Хорошопу: поля, Нова Пошта й оплата лишаються їхні, змінюється лише вигляд.
    ПК: попап кошика + /checkout/.  Телефон: панель кошика + /checkout/ (мобільна версія).
    Якщо щось не знайдено на сторінці — скрипт нічого не робить, сайт працює як раніше.
@@ -19,7 +19,8 @@
     ship: 'Отправим {d} · доставка 1–2 дня', today: 'сегодня', tmr: 'завтра',
     days: ['в воскресенье', 'в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу'],
     mon: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
-    t1: 'Примерка на почте', t2: 'Обмен 14 дней', t3: 'Гарантия качества'
+    t1: 'Примерка на почте', t2: 'Обмен 14 дней', t3: 'Гарантия качества',
+    whPh: 'Номер отделения или улица', whMore: 'Показаны первые 40 — уточните поиск', whNone: 'Ничего не найдено'
   } : {
     w: ['товар', 'товари', 'товарів'], size: 'Розмір', eco: 'Ваша економія', goods: 'Товари',
     del: 'Доставка', delNp: 'за тарифом НП', delFree: 'Безкоштовно', pre: 'Передоплата зараз', total: 'Разом',
@@ -31,7 +32,8 @@
     ship: 'Відправимо {d} · доставка 1–2 дні', today: 'сьогодні', tmr: 'завтра',
     days: ['у неділю', 'у понеділок', 'у вівторок', 'у середу', 'у четвер', "у п'ятницю", 'у суботу'],
     mon: ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'],
-    t1: 'Примірка на пошті', t2: 'Обмін 14 днів', t3: 'Гарантія якості'
+    t1: 'Примірка на пошті', t2: 'Обмін 14 днів', t3: 'Гарантія якості',
+    whPh: 'Номер відділення або вулиця', whMore: 'Показано перші 40 — уточніть пошук', whNone: 'Нічого не знайдено'
   };
   var COD = '15', CARD = '12'; // значення оплати в Хорошопі
 
@@ -76,6 +78,14 @@
     '.kx-pc .checkout-step .iti input.field{padding-top:0!important;padding-bottom:0!important}',
     '.kx-pc .checkout-step .field,.kx-pc .checkout-step .selectboxit{height:48px!important;border:1px solid #D9D9D9!important;border-radius:0!important;font-size:15px!important}',
     '.kx-pc .checkout-step .field:focus{border-color:#0B0B0B!important}',
+    '.kx-wh{position:relative}',
+    '.kx-wh-in{width:100%;height:48px;box-sizing:border-box;border:1px solid #D9D9D9;border-radius:0;padding:0 40px 0 14px;font:400 15px Inter,sans-serif;color:#0B0B0B;background:#fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2716%27 height=%2716%27 fill=%27none%27 stroke=%27%23777%27 stroke-width=%272%27%3E%3Ccircle cx=%277%27 cy=%277%27 r=%275%27/%3E%3Cpath d=%27M11 11l4 4%27/%3E%3C/svg%3E") no-repeat right 14px center;outline:0}',
+    '.kx-wh-in:focus{border-color:#0B0B0B}',
+    '.kx-wh-in.kx-err{border-color:#D6452B}',
+    '.kx-wh-list{display:none;position:absolute;left:0;right:0;top:100%;z-index:30;max-height:320px;overflow:auto;background:#fff;border:1px solid #0B0B0B;border-top:0;box-shadow:0 8px 24px rgba(0,0,0,.08)}',
+    '.kx-wh-i{padding:10px 14px;font:400 14px/1.35 Inter,sans-serif;color:#0B0B0B;cursor:pointer;border-bottom:1px solid #F0F0F0}',
+    '.kx-wh-i:hover,.kx-wh-i.kx-act{background:#F4F4F4}',
+    '.kx-wh-more{padding:10px 14px;font:400 12.5px Inter,sans-serif;color:#777}',
     '.kx-pc .j-submit:after{display:none!important}',
     '.kx-pc .j-submit .btn-content{opacity:1!important}',
     '.kx-pc .checkout-footer{background:#fff;border:1px solid #EDEDED;padding:24px 28px!important;margin:0!important}',
@@ -210,6 +220,92 @@
     return box;
   }
 
+  /* ---------- ПК: пошук відділення замість величезного списку ----------
+     Хорошоп для великих міст (Київ ~8000 відділень і поштоматів) малює список з усіма рядками,
+     і на ПК сторінка підвисає. Ховаємо його список і показуємо поле пошуку: лише до 40 збігів.
+     Вибір передаємо в їхній же список (selectBoxIt.selectOption), тож збереження — як і раніше. */
+  function whSearch(dm) {
+    var sel = $('select.j-constructed-input', dm) || $('select', dm); if (!sel) return;
+    var jq = window.jQuery, sb = jq && jq(sel).data('selectBox-selectBoxIt'); if (!sb) return;
+    var cont = document.getElementById(sel.id + 'SelectBoxItContainer') || sel.nextElementSibling;
+    var w = $('.kx-wh', dm);
+    if (!w) {
+      w = el('div', 'kx-wh',
+        '<input type="text" autocomplete="off" class="kx-wh-in" placeholder="' + T.whPh + '">' +
+        '<div class="kx-wh-list" role="listbox"></div>');
+      (cont || sel).after(w);
+      var inp = $('.kx-wh-in', w), list = $('.kx-wh-list', w), act = -1;
+      var show = function () {
+        var s = w._sel; if (!s) return;
+        if (w._sig !== s.options.length + '|' + (s.options[1] || {}).value) {
+          w._sig = s.options.length + '|' + (s.options[1] || {}).value;
+          w._idx = [].map.call(s.options, function (o) { return { v: o.value, t: o.text.trim(), l: o.text.trim().toLowerCase() }; }).filter(function (o) { return o.v; });
+        }
+        var q = inp.value.trim().toLowerCase(), cur = s.options[s.selectedIndex];
+        if (cur && cur.value && q == cur.text.trim().toLowerCase()) q = '';
+        var res;
+        if (!q) res = w._idx.slice(0, 40);
+        else {
+          // Порядок: 1) відділення/пункт з цим номером, 2) поштомат з цим номером, 3) інші збіги
+          var words = q.split(/\s+/), isNum = /^\d+$/.test(q),
+            own = isNum ? new RegExp('^[^:№]*№\\s?' + q + '(?!\\d)[^:]*(:|$)') : null,
+            t1 = [], t2 = [], rest = [];
+          for (var i = 0; i < w._idx.length && t1.length < 40; i++) {
+            var o = w._idx[i], ok = true;
+            for (var k = 0; k < words.length; k++) if (o.l.indexOf(words[k]) < 0) { ok = false; break; }
+            if (!ok) continue;
+            if (own && own.test(o.t)) (/^поштомат/i.test(o.t) ? t2 : t1).push(o);
+            else if (rest.length < 40) rest.push(o);
+          }
+          res = t1.concat(t2, rest).slice(0, 40);
+        }
+        act = -1;
+        list.innerHTML = res.length ? res.map(function (o) {
+          return '<div class="kx-wh-i" role="option" data-v="' + o.v + '">' + o.t.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>';
+        }).join('') + (res.length == 40 ? '<div class="kx-wh-more">' + T.whMore + '</div>' : '') : '<div class="kx-wh-more">' + T.whNone + '</div>';
+        list.style.display = 'block';
+      };
+      var pick = function (v) {
+        var s = w._sel, b = window.jQuery && window.jQuery(s).data('selectBox-selectBoxIt');
+        try { if (b) b.selectOption(v); else { s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); } } catch (e) {}
+        list.style.display = 'none';
+        var o = s.options[s.selectedIndex]; inp.value = o && o.value ? o.text.trim() : '';
+        inp.blur();
+      };
+      inp.addEventListener('focus', function () { inp.select(); show(); });
+      inp.addEventListener('input', show);
+      inp.addEventListener('keydown', function (e) {
+        var items = $$('.kx-wh-i', list);
+        if (e.key == 'ArrowDown' || e.key == 'ArrowUp') {
+          e.preventDefault(); if (!items.length) return;
+          act = (act + (e.key == 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+          items.forEach(function (x, i) { x.classList.toggle('kx-act', i == act); });
+          items[act].scrollIntoView({ block: 'nearest' });
+        } else if (e.key == 'Enter') {
+          e.preventDefault(); var it = items[act >= 0 ? act : 0]; if (it) pick(it.getAttribute('data-v'));
+        } else if (e.key == 'Escape') { list.style.display = 'none'; inp.blur(); }
+      });
+      list.addEventListener('mousedown', function (e) {
+        var it = e.target.closest('.kx-wh-i'); if (!it) return; e.preventDefault(); pick(it.getAttribute('data-v'));
+      });
+      inp.addEventListener('blur', function () {
+        setTimeout(function () {
+          list.style.display = 'none';
+          var o = w._sel && w._sel.options[w._sel.selectedIndex];
+          inp.value = o && o.value ? o.text.trim() : '';
+        }, 150);
+      });
+    }
+    w._sel = sel;
+    if (cont && !cont.classList.contains('kx-hide')) cont.classList.add('kx-hide');
+    var i2 = $('.kx-wh-in', w);
+    if (document.activeElement !== i2) {
+      var o2 = sel.options[sel.selectedIndex], v2 = o2 && o2.value ? o2.text.trim() : '';
+      if (i2.value !== v2) i2.value = v2;
+    }
+    i2.classList.toggle('kx-err', !!(cont && /error|invalid/i.test(cont.className + ' ' + (cont.closest('dd') || {}).className)));
+  }
+
   /* ---------- ПК: оформлення ---------- */
   function pcCheckout() {
     var form = $('.checkout-body #checkout-container'); if (!form) return;
@@ -230,6 +326,7 @@
 
     var dm = $('.j-delivery-method', form);
     if (dm) { var sh = dm.parentElement.querySelector('.kx-ship'); if (!sh) { sh = el('div', 'kx-ship'); dm.after(sh); } setHTML(sh, shipText()); }
+    if (dm) whSearch(dm);
 
     var sel = $('#checkout-payment-type', form) || $('select[name="Payment[payment_type]"]', form);
     var card = false;
